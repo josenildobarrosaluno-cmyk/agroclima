@@ -98,6 +98,7 @@ body.mapmode header{display:none}
 .hsub{font-size:14px;opacity:.8}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .chip{background:#ffffff17;border:1px solid #ffffff22;border-radius:999px;padding:6px 12px;font-size:14px;display:flex;align-items:center;gap:6px}
+.spr+.spr{margin-top:8px}
 .spr{margin-top:12px;display:flex;gap:10px;align-items:center;background:#00000040;border-radius:14px;padding:10px 12px;border:0;color:#fff;text-align:left;width:100%;min-height:48px}
 .spr .dot{width:16px;height:16px}
 .spr b{font:700 19px "Barlow Condensed",sans-serif}
@@ -140,7 +141,9 @@ body.mapmode header{display:none}
   </div>
   <div class="chips" id="chips"></div>
   <button class="spr" id="sprNow"><span class="dot l1"></span><span><b>Pulverização</b><br><span class="sm">calculando...</span></span></button>
+  <button class="spr" id="harvNow"><span class="dot l1"></span><span><b>Colheita</b><br><span class="sm">calculando...</span></span></button>
   <button class="alertl" id="alertLine" hidden></button>
+  <div class="sm" id="ptInfo" style="opacity:.75;margin-top:10px"></div>
  </div></div>
  <div class="wrap">
   <div class="seg"><button id="vFonte" class="on">Por fonte</button><button id="vDia">Por dia</button></div>
@@ -180,6 +183,68 @@ body.mapmode header{display:none}
    <div class="cfg" id="cfg"></div>
    <button class="btn" id="cfgReset" style="margin-top:10px">Voltar ao padrão</button>
   </details>
+ </div>
+</section>
+
+<style>
+.hv .nowSpr b{font:700 30px "Barlow Condensed",sans-serif}
+.tips{display:grid;gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.tips li{border-radius:12px;padding:10px 12px;background:var(--card2);border:1px solid var(--line);font-size:15px}
+.tips li.w{border-color:color-mix(in srgb,var(--warn) 50%,transparent);background:color-mix(in srgb,var(--warn) 12%,var(--card))}
+.tips li.b{border-color:color-mix(in srgb,var(--bad) 50%,transparent);background:color-mix(in srgb,var(--bad) 12%,var(--card))}
+.tips li.g{border-color:color-mix(in srgb,var(--ok) 50%,transparent);background:color-mix(in srgb,var(--ok) 12%,var(--card))}
+.hday{display:grid;grid-template-columns:70px minmax(0,1fr) 74px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.hday .cells{display:grid;grid-template-columns:repeat(12,1fr);gap:2px}
+.hday .cells i{height:22px;border-radius:4px;display:block}
+.hday .cells i.l0{background:var(--ok)}.hday .cells i.l1{background:var(--warn)}.hday .cells i.l2{background:var(--bad);opacity:.85}
+.hday .x{font-size:13px;color:var(--mut);text-align:right;line-height:1.25}
+.hscale{display:grid;grid-template-columns:70px minmax(0,1fr) 74px;gap:10px;font-size:12px;color:var(--mut)}
+.hscale span{display:flex;justify-content:space-between}
+.plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.plan label{font-size:14px;color:var(--mut);display:grid;gap:4px}
+.plan input{min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;width:100%}
+.steps{display:grid;gap:8px;margin-top:12px}
+.step{display:grid;grid-template-columns:12px minmax(0,1fr);gap:10px;align-items:start}
+.step i{width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--line)}
+.step.now i{background:var(--acc)}.step.done i{background:var(--ok)}
+.step b{display:block}
+.src a{color:var(--rain)}
+</style>
+<section id="t-colher" class="tab hv" hidden>
+ <div class="wrap">
+  <div class="card"><div class="sm mut" style="margin-bottom:6px">Colheita de arroz irrigado</div><div class="nowSpr" id="hvBig"></div><ul class="why" id="hvWhy"></ul></div>
+  <div class="card"><h2>O que fazer</h2><ul class="tips" id="hvTips"></ul></div>
+  <div class="card">
+   <h2>Horas boas para colher</h2>
+   <div class="sm mut" style="margin:2px 0 8px">Das 8h às 19h de cada dia. Verde: pode colher. Amarelo: atenção. Vermelho: parar.</div>
+   <div class="hscale"><span></span><span><span>8h</span><span>11h</span><span>14h</span><span>17h</span><span>19h</span></span><span></span></div>
+   <div id="hvDays"></div>
+  </div>
+  <div class="card">
+   <h2>Minha lavoura</h2>
+   <p class="sm mut" style="margin-top:4px">Informe a data da floração (80% das panículas) e a umidade do grão que você mediu. O app calcula as próximas etapas.</p>
+   <div class="plan">
+    <label for="hvFlor">Data da floração<input type="date" id="hvFlor"></label>
+    <label for="hvUmid">Umidade do grão medida (%)<input type="number" id="hvUmid" inputmode="decimal" step="0.5" min="8" max="35" placeholder="ex.: 21"></label>
+   </div>
+   <div class="steps" id="hvSteps"></div>
+  </div>
+  <details class="card">
+   <summary><b>Ajustar limites da colheita</b></summary>
+   <div class="cfg" id="hcfg" style="margin-top:10px"></div>
+   <button class="btn" id="hcfgReset" style="margin-top:10px">Voltar ao padrão</button>
+  </details>
+  <div class="card src">
+   <h2 style="font-size:20px">De onde vêm as regras</h2>
+   <ul class="sm" style="padding-left:18px;margin:8px 0 0;display:grid;gap:6px">
+    <li>Ponto de colheita com 2/3 da panícula madura e grão entre 18% e 23% de umidade; colheita tardia expõe o grão a orvalho, chuva e sol e causa trinca; com chuva, parar até as plantas secarem: <a href="https://www.infoteca.cnptia.embrapa.br/infoteca/bitstream/doc/964900/1/CNPAF2013500PR5.pdf" target="_blank" rel="noopener">Embrapa Arroz e Feijão, 500 perguntas</a></li>
+    <li>Supressão da irrigação 10 a 15 dias após a floração em solos de difícil drenagem; em solos arenosos, só após o enchimento dos grãos: <a href="https://www.infoteca.cnptia.embrapa.br/infoteca/bitstream/doc/746838/1/estrategiareducao.pdf" target="_blank" rel="noopener">Embrapa Clima Temperado</a></li>
+    <li>Ponto ideal geralmente entre 30 e 35 dias após a floração, em cultivares IRGA: <a href="https://anais-siiepe.ufpel.edu.br/2021/CA_04287.pdf" target="_blank" rel="noopener">UFPel e IRGA</a></li>
+    <li>Grão colhido abaixo de 20% perde grãos inteiros: <a href="https://www.redalyc.org/pdf/331/33119153003.pdf" target="_blank" rel="noopener">Ciência Rural, 2011</a></li>
+    <li>Frente fria, chuva e vento aumentam debulha e acamamento; solo encharcado atola máquina e mancha grãos; com chuva longa prevista e lavoura no ponto, pode antecipar: <a href="https://www.agrolink.com.br/noticias/maturacao-do-arroz-exige-atencao-para-evitar-perdas-na-colheita_519348.html" target="_blank" rel="noopener">Agrolink</a></li>
+   </ul>
+   <p class="sm mut">Os limites de umidade do ar, rajada e chuva no solo são referências práticas que você pode ajustar acima. A umidade do grão só é conhecida medindo: o app não consegue estimar.</p>
+  </div>
  </div>
 </section>
 
@@ -273,7 +338,7 @@ body.mapmode header{display:none}
 </main>
 
 <style>
-nav{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom,0px)}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom,0px)}
 nav button{border:0;background:none;height:var(--nav);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13px;color:var(--mut)}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--ink);font-weight:700}
@@ -282,6 +347,7 @@ nav button.on svg{stroke:var(--ok)}
 <nav>
  <button data-t="inicio" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</button>
  <button data-t="pulv"><svg viewBox="0 0 24 24"><path d="M3 8h10M3 12h14a3 3 0 1 0-3-3M3 16h8a3 3 0 1 1-3 3"/></svg>Pulverizar</button>
+ <button data-t="colher"><svg viewBox="0 0 24 24"><path d="M12 21V9M12 9c0-3 2-5 5-6-1 3-2 5-5 6zM12 13c0-3-2-5-5-6 1 3 2 5 5 6zM12 17c0-3 2-5 5-6-1 3-2 5-5 6zM12 9c0-2-1-4-2-5"/></svg>Colher</button>
  <button data-t="mapa"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z M9 4v14M15 6v14"/></svg>Mapa</button>
  <button data-t="det"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Detalhes</button>
 </nav>
@@ -485,6 +551,80 @@ function evalH(i){
 }
 const LVT=['Bom para aplicar','Atenção para aplicar','Não aplicar agora'];
 
+/* ================= colheita de arroz ================= */
+const HDEF={rhWarn:80,rhBad:90,gWarn:35,gBad:50,soilWarn:10,soilBad:25};
+const HLBL={rhWarn:'Umidade do ar: atenção acima de (%)',rhBad:'Umidade do ar: parar acima de (%)',gWarn:'Rajada: atenção acima de (km/h)',gBad:'Rajada: parar acima de (km/h)',soilWarn:'Chuva em 48h: solo mole acima de (mm)',soilBad:'Chuva em 48h: solo encharcado acima de (mm)'};
+S.hcfg={...HDEF,...LS.get('hcfg',{})};
+function evalHarv(i){
+ const x=S.H[i],c=S.hcfg,why=[];let lv=0;
+ const add=(l,m)=>{why.push([l,m]);lv=Math.max(lv,l)};
+ if(!x)return {lv:2,why:[[2,'Sem dados']]};
+ const past=n=>sum(S.H.slice(Math.max(0,i-n+1),i+1).map(y=>y.pr));
+ if(ok(x.pr)&&x.pr>=0.2)add(2,'Chovendo: pare a colheita');
+ else{const p3=past(3);if(p3>=1)add(2,`Choveu ${r1(p3)} mm nas últimas 3h: espere a planta secar`);else if(past(6)>=0.2)add(1,'Choveu há poucas horas: veja se a palha já secou')}
+ const sp=ok(x.temp)&&ok(x.dew)?x.temp-x.dew:9;
+ if((ok(x.rh)&&x.rh>=c.rhBad)||sp<=1.5)add(2,`Orvalho (UR ${r0(x.rh)}%): grão e palha úmidos`);
+ else if(ok(x.rh)&&x.rh>=c.rhWarn)add(1,`Umidade do ar alta (${r0(x.rh)}%)`);
+ if(!x.day)add(1,'Noite: a umidade e o orvalho sobem');
+ if(ok(x.wg)){if(x.wg>=c.gBad)add(2,`Rajadas de ${r0(x.wg)} km/h: risco de debulha e acamamento`);else if(x.wg>=c.gWarn)add(1,`Rajadas de ${r0(x.wg)} km/h`)}
+ const s48=past(48);
+ if(s48>=c.soilBad)add(2,`${r0(s48)} mm nas últimas 48h: solo encharcado, risco de atolar`);
+ else if(s48>=c.soilWarn)add(1,`${r0(s48)} mm nas últimas 48h: solo pode estar mole`);
+ return {lv,why};
+}
+const HLV=['Bom para colher','Atenção na colheita','Não colher agora'];
+function renderColher(){
+ const ni=S.ni,e=evalHarv(ni),x=S.H[ni];
+ $('#hvBig').innerHTML=`<span class="dot l${e.lv}"></span><div><b>${HLV[e.lv]}</b><div class="mut sm">UR ${r0(x.rh)}% · rajadas ${r0(x.wg)} km/h · chuva 48h ${mmT(sum(S.H.slice(Math.max(0,ni-47),ni+1).map(y=>y.pr)))} mm</div></div>`;
+ $('#hvWhy').innerHTML=e.why.length?e.why.map(([l,m])=>`<li class="c${l}">${esc(m)}</li>`).join(''):'<li class="c0">Tempo seco, sem orvalho e sem vento forte</li>';
+ // panorama por dia
+ const today=dkey(x.t),days=[];
+ for(let i=0;i<S.H.length;i++){const k=dkey(S.H[i].t);if(k<today)continue;const h=D(S.H[i].t).getUTCHours();if(h<8||h>19)continue;let d=days.find(z=>z.k===k);if(!d){if(days.length>=7)break;d={k,c:[],good:0}; days.push(d)}
+  const v=S.H[i].t+3600<=Date.now()/1000?null:evalHarv(i);d.c.push(v?v.lv:-1);if(v&&v.lv===0)d.good++}
+ const dl=S.om.daily;
+ $('#hvDays').innerHTML=days.map(d=>{const di=dl.time.findIndex(t=>dkey(t)===d.k);const pr=di>=0?dl.precipitation_sum[di]:null;
+  return `<div class="hday"><b>${d.k===today?'Hoje':dayLbl(d.k)}</b><div class="cells">${d.c.map(l=>`<i class="${l<0?'':'l'+l}" style="${l<0?'background:var(--line);opacity:.4':''}"></i>`).join('')}</div><div class="x"><b style="color:var(--ink)">${d.good}h boas</b><br><span class="mm">${mmT(pr)} mm</span></div></div>`}).join('');
+ // conselhos
+ const tips=[],now=Date.now()/1000;
+ const nr=S.H.findIndex(y=>y.t>now&&y.pr>=0.5);
+ const fut=S.H.slice(ni+1,ni+73),bigDay=dl.time.map((t,i)=>({k:dkey(t),pr:dl.precipitation_sum[i]})).filter(z=>z.k>=today).slice(0,4).find(z=>z.pr>=10);
+ const goodBefore=nr>0?S.H.slice(ni,nr).filter((y,j)=>evalHarv(ni+j).lv===0).length:fut.filter((y,j)=>evalHarv(ni+1+j).lv===0).length;
+ if(nr>0){const y=S.H[nr];const dk=dkey(y.t),tm=dkey(S.H[ni].t+86400);tips.push([nr-ni<=24?'w':'',`Próxima chuva: ${dk===today?'hoje':dk===tm?'amanhã':dayFull(dk)}, por volta das ${hh(y.t)}. Até lá, ${goodBefore} horas boas para colher.`])}
+ else tips.push(['g','Sem chuva prevista nos próximos dias.']);
+ if(bigDay)tips.push(['b',`Chuva forte prevista (${r0(bigDay.pr)} mm em ${dayLbl(bigDay.k)}). Lavoura que já está no ponto: priorize e, se preciso, antecipe a colheita dentro do limite de umidade.`]);
+ const tDay=dl.time.findIndex(t=>dkey(t)===today),et=tDay>=0?dl.et0_fao_evapotranspiration[tDay]:null;
+ const rhMin=Math.min(...S.H.filter(y=>dkey(y.t)===today).map(y=>y.rh).filter(ok));
+ if(ok(et)&&et>=5&&rhMin<50)tips.push(['w',`Secagem forte hoje (ET0 ${r1(et)} mm, UR mínima ${r0(rhMin)}%): o grão perde umidade rápido no campo. Meça a umidade para não deixar cair abaixo de 18%.`]);
+ let cyc=0;for(let d=0;d<5;d++){const k=dkey(x.t+d*86400),hs=S.H.filter(y=>dkey(y.t)===k);if(!hs.length)continue;const nightWet=hs.some(y=>!y.day&&y.rh>=90),daySec=hs.some(y=>y.day&&y.rh<=50);if(nightWet&&daySec)cyc++}
+ if(cyc>=3)tips.push(['w',`${cyc} dos próximos 5 dias têm orvalho à noite e sol forte de dia. Esse molha e seca trinca o grão já maduro: não atrase a colheita.`]);
+ const hrs=S.H.slice(ni,ni+12),wet=hrs.findIndex(y=>evalHarv(S.H.indexOf(y)).lv===0);
+ if(e.lv>0&&wet>0)tips.push(['',`Condição deve melhorar por volta das ${hh(S.H[ni+wet].t)}, quando o orvalho seca.`]);
+ tips.push(['','Regule o molinete só para puxar as plantas e ande devagar: a maior parte das perdas na colheita do arroz acontece na plataforma.']);
+ $('#hvTips').innerHTML=tips.map(([c,m])=>`<li class="${c}">${esc(m)}</li>`).join('');
+ renderPlan();
+}
+function renderPlan(){
+ const f=LS.get('hvFlor',''),u=LS.get('hvUmid','');
+ $('#hvFlor').value=f;$('#hvUmid').value=u;
+ const out=[];
+ if(f){const fd=new Date(f+'T12:00:00'),today=new Date();today.setHours(12,0,0,0);const daf=Math.round((today-fd)/864e5);
+  const add=n=>{const d=new Date(fd);d.setDate(d.getDate()+n);return `${WD[d.getDay()]} ${d.getDate()}/${d.getMonth()+1}`};
+  const st=(a,b)=>daf>b?'done':daf>=a?'now':'';
+  out.push([st(0,0),`Floração: ${add(0)}`,daf>=0?`Hoje é o dia ${daf} após a floração.`:`Faltam ${-daf} dias.`]);
+  out.push([st(10,15),`Tirar a água: ${add(10)} a ${add(15)}`,'Em solo de difícil drenagem. Em solo arenoso, só depois do enchimento completo do grão.']);
+  out.push([st(30,35),`Ponto de colheita provável: ${add(30)} a ${add(35)}`,'Confirme pela panícula (2/3 dos grãos maduros) e medindo a umidade.']);
+  out.push([daf>35?'now':'',`Depois de ${add(35)}`,'Cada dia a mais no campo aumenta debulha, acamamento e trinca.']);
+ }
+ if(u!==''&&ok(u)){const v=+u;out.push([v>23?'':v>=18?'now':'done',`Umidade medida: ${r1(v)}%`,v>24?'Acima do ideal: espere. Colher muito úmido aumenta grãos mal formados e gessados e o custo de secagem.':v>23?'Quase no ponto. Pode começar nas lavouras mais secas.':v>=20?'No ponto ideal (18% a 23%). Colha agora.':v>=18?'Ainda no ponto, mas no limite. Priorize esta lavoura: abaixo de 20% já cai o rendimento de grãos inteiros.':'Abaixo de 18%: grão seco demais, com risco de trinca e debulha. Colha o quanto antes.'])}
+ $('#hvSteps').innerHTML=out.length?out.map(([c,a,b])=>`<div class="step ${c}"><i></i><div><b>${esc(a)}</b><span class="sm mut">${esc(b)}</span></div></div>`).join(''):'<p class="sm mut">Preencha a data da floração para ver o calendário.</p>';
+}
+$('#hvFlor').addEventListener('change',e=>{LS.set('hvFlor',e.target.value);renderPlan()});
+$('#hvUmid').addEventListener('input',e=>{LS.set('hvUmid',e.target.value);renderPlan()});
+function renderHcfg(){$('#hcfg').innerHTML=Object.keys(HDEF).map(k=>`<label for="hc-${k}">${HLBL[k]}<input id="hc-${k}" type="number" inputmode="decimal" step="1" value="${S.hcfg[k]}"></label>`).join('')}
+renderHcfg();
+$('#hcfg').addEventListener('change',e=>{const k=e.target.id.replace('hc-','');const v=parseFloat(e.target.value);if(k in HDEF&&ok(v)){S.hcfg[k]=v;LS.set('hcfg',S.hcfg);if(S.om)renderAll()}});
+$('#hcfgReset').addEventListener('click',()=>{S.hcfg={...HDEF};LS.set('hcfg',S.hcfg);renderHcfg();if(S.om)renderAll()});
+
 /* ================= tela inicial ================= */
 function nowOf(s){const now=Date.now()/1000;let b=null,bd=1e9;s.hours.forEach(x=>{const d=Math.abs(x.t-now);if(d<bd){bd=d;b=x}});return bd<4*3600?b:null}
 const dayKeys=()=>S.om.daily.time.slice(2,9).map(t=>dkey(t));
@@ -510,7 +650,10 @@ function renderInicio(){
   `Umidade <b>${r0(c.relative_humidity_2m)}%</b>`,
   `Chuva hoje <b>${mmT(prToday)} mm</b>`].map(x=>`<span class="chip">${x}</span>`).join('');
  const e=evalH(ni);
- $('#sprNow').innerHTML=`<span class="dot l${e.lv}"></span><span><b>${LVT[e.lv]}</b><br><span class="sm">${esc(e.why.length?e.why[0][1]:'Vento, umidade e temperatura dentro dos limites')}</span></span>`;
+ $('#sprNow').innerHTML=`<span class="dot l${e.lv}"></span><span><b>Pulverizar: ${LVT[e.lv].toLowerCase()}</b><br><span class="sm">${esc(e.why.length?e.why[0][1]:'Vento, umidade e temperatura dentro dos limites')}</span></span>`;
+ const hv=evalHarv(ni);
+ $('#harvNow').innerHTML=`<span class="dot l${hv.lv}"></span><span><b>Colher arroz: ${HLV[hv.lv].toLowerCase()}</b><br><span class="sm">${esc(hv.why.length?hv.why[0][1]:'Tempo seco, sem orvalho e sem vento forte')}</span></span>`;
+ $('#ptInfo').textContent=`Previsão para o ponto ${S.loc.lat.toFixed(4)}, ${S.loc.lon.toFixed(4)}${S.gps?` (sua posição pelo GPS${ok(S.acc)?', precisão de '+r0(S.acc)+' m':''})`:''} · altitude ${r0(S.om.elevation)} m`;
  const al=alertsList().filter(a=>a[0]===2);
  const ab=$('#alertLine');ab.hidden=!al.length;
  if(al.length)ab.innerHTML=`<span class="dot l2"></span><span><b>Alerta:</b> ${esc(al[0][1])}${al.length>1?` (+${al.length-1})`:''}</span>`;
@@ -624,13 +767,13 @@ function renderCfg(){$('#cfg').innerHTML=Object.keys(DEF).map(k=>`<label for="cf
 
 function renderHead(){
  $('#locName').textContent=S.loc.name;
- const t=new Date(S.last);$('#upd').textContent=S.last?`Atualizado ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')} · ${S.src.filter(s=>s.ok).length} de ${S.src.length} fontes`:'Buscando dados';
+ const t=new Date(S.last);$('#upd').textContent=S.last?`${S.gps?'GPS · ':''}Atualizado ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')} · ${S.src.filter(s=>s.ok).length} de ${S.src.length} fontes`:'Buscando dados';
  $('#gpsBtn').classList.toggle('on',S.gps);
  $('#favBtn').classList.toggle('on',S.favs.some(f=>Math.abs(f.lat-S.loc.lat)<1e-3&&Math.abs(f.lon-S.loc.lon)<1e-3));
 }
 function renderAll(){
  renderHead();
- [renderInicio,renderPulv,renderDet].forEach(f=>{try{f()}catch(e){console.error(e)}});
+ [renderInicio,renderPulv,renderColher,renderDet].forEach(f=>{try{f()}catch(e){console.error(e)}});
  if(sdIdx>=0&&!$('#sd').hidden)openSrc(sdIdx,false)
  if(M.map)M.updHere();
 }
@@ -815,25 +958,34 @@ function show(t){
 }
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.t)));
 $('#sprNow').addEventListener('click',()=>show('pulv'));
+$('#harvNow').addEventListener('click',()=>show('colher'));
 $('#alertLine').addEventListener('click',()=>show('det'));
 $('#vFonte').addEventListener('click',()=>{S.view='fonte';LS.set('view','fonte');S.om&&renderInicio()});
 $('#vDia').addEventListener('click',()=>{S.view='dia';LS.set('view','dia');S.om&&renderInicio()});
 
-function setLoc(l,gps=false){S.gps=gps;LS.set('gps',gps);S.loc={name:l.name,lat:+l.lat,lon:+l.lon,gpsName:!!l.gpsName};LS.set('loc',S.loc);$('#srch').hidden=true;renderHead();if(M.map){M.map.setView([S.loc.lat,S.loc.lon],Math.max(M.map.getZoom(),7));M.updHere()}load()}
+function setLoc(l,gps=false){S.gps=gps;LS.set('gps',gps);if(!gps)stopWatch();S.loc={name:l.name,lat:+l.lat,lon:+l.lon,gpsName:!!l.gpsName};LS.set('loc',S.loc);$('#srch').hidden=true;renderHead();if(M.map){M.map.setView([S.loc.lat,S.loc.lon],Math.max(M.map.getZoom(),7));M.updHere()}load()}
 async function placeName(lat,lon){
  try{const j=await getJ(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=pt`,8000);
-  const c=j.city||j.locality,uf=(j.principalSubdivisionCode||'').split('-')[1]||j.principalSubdivision;return c?`${c}${uf?', '+uf:''}`:null}catch(e){return null}
+  const c=j.locality||j.city,uf=(j.principalSubdivisionCode||'').split('-')[1]||j.principalSubdivision;return c?`${c}${uf?', '+uf:''}`:null}catch(e){return null}
 }
+let watchId=null,lastLoad=0;
+const kmBetween=(a,b,c,d)=>Math.hypot((a-c)*111,(b-d)*111*Math.cos(a*Math.PI/180));
+async function onPos(p,manual){
+ const lat=p.coords.latitude,lon=p.coords.longitude;S.acc=p.coords.accuracy;
+ const moved=kmBetween(lat,lon,S.loc.lat,S.loc.lon)>0.3;
+ if(!manual&&!moved&&S.loc.gpsName){renderHead();return}
+ if(!manual&&moved&&Date.now()-lastLoad<60000&&S.loc.gpsName)return;
+ lastLoad=Date.now();
+ const nm=await placeName(lat,lon);
+ const l={name:nm||`${lat.toFixed(4)}, ${lon.toFixed(4)}`,lat,lon,gpsName:true};
+ if(manual||moved||!S.gps)setLoc(l,true);else{S.loc=l;LS.set('loc',l);renderHead()}
+}
+function startWatch(){if(!S.gps||!navigator.geolocation||watchId!=null)return;try{watchId=navigator.geolocation.watchPosition(p=>onPos(p,false),()=>{},{enableHighAccuracy:true,maximumAge:30000,timeout:30000})}catch(e){}}
+function stopWatch(){if(watchId!=null){try{navigator.geolocation.clearWatch(watchId)}catch(e){}watchId=null}}
 function locate(manual){
  if(!navigator.geolocation){if(manual)$('#upd').textContent='GPS não disponível';return}
  if(manual)$('#upd').textContent='Procurando sua localização...';
- navigator.geolocation.getCurrentPosition(async p=>{
-  const lat=p.coords.latitude,lon=p.coords.longitude,moved=Math.hypot(lat-S.loc.lat,lon-S.loc.lon)>0.01;
-  if(!manual&&!moved&&S.loc.gpsName)return;
-  const nm=await placeName(lat,lon);
-  const l={name:nm||`${lat.toFixed(3)}, ${lon.toFixed(3)}`,lat,lon,gpsName:true};
-  if(manual||moved||!S.gps)setLoc(l,true);else{S.loc=l;LS.set('loc',l);renderHead()}
- },()=>{if(manual)$('#upd').textContent='Permita a localização nos Ajustes do iPhone'},{enableHighAccuracy:true,timeout:15000,maximumAge:5*60*1000});
+ navigator.geolocation.getCurrentPosition(p=>{onPos(p,manual);startWatch()},()=>{if(manual)$('#upd').textContent='Permita a localização nos Ajustes do iPhone'},{enableHighAccuracy:true,timeout:20000,maximumAge:manual?0:60000});
 }
 function renderFavs(){$('#favList').innerHTML=S.favs.length?S.favs.map((f,i)=>`<div class="frow"><button class="res" data-fi="${i}">${esc(f.name)}<small>${f.lat.toFixed(3)}, ${f.lon.toFixed(3)}</small></button><button class="del" data-fd="${i}" aria-label="Remover">×</button></div>`).join(''):'<p class="mut">Nenhuma área salva ainda.</p>'}
 $('#locBtn').addEventListener('click',()=>{$('#srch').hidden=false;renderFavs();$('#q').focus()});
@@ -853,10 +1005,10 @@ $('#cfg').addEventListener('change',e=>{const k=e.target.id.replace('cfg-','');c
 $('#cfgReset').addEventListener('click',()=>{S.cfg={...DEF};LS.set('cfg',S.cfg);renderCfg();if(S.om)renderAll()});
 
 /* ================= início ================= */
-show(['inicio','pulv','mapa','det'].includes(tab0)?tab0:'inicio');
+show(['inicio','pulv','colher','mapa','det'].includes(tab0)?tab0:'inicio');
 renderHead();load();if(S.gps)locate(false);
 setInterval(()=>{if(document.visibilityState==='visible'){if(S.gps)locate(false);load()}},10*60*1000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(S.gps)locate(false);if(Date.now()-S.last>10*60*1000)load()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(S.gps)locate(false);if(Date.now()-S.last>10*60*1000)load()}else stopWatch()});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
