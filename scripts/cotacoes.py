@@ -1,72 +1,70 @@
-"""Busca cotações agrícolas (arroz, soja, milho, trigo) e grava data/cotacoes.json.
-Fonte: páginas públicas de cotações do Notícias Agrícolas (que reúnem Cepea/Esalq,
-CME Group, B3 e praças do mercado físico)."""
-import json, re, datetime, sys, time
+"""Busca preços agrícolas do Rio Grande do Sul (arroz, soja, milho, trigo) nos dados
+abertos da Conab (pesquisa semanal de preços por município e por UF) e grava
+data/cotacoes.json. Só escreve o arquivo se conseguir dados novos."""
+import json, re, datetime, sys, io, csv
 import requests
-from bs4 import BeautifulSoup
 
-PAGES = {
-    "arroz": "https://www.noticiasagricolas.com.br/cotacoes/arroz",
-    "soja": "https://www.noticiasagricolas.com.br/cotacoes/soja",
-    "milho": "https://www.noticiasagricolas.com.br/cotacoes/milho",
-    "trigo": "https://www.noticiasagricolas.com.br/cotacoes/trigo",
-}
-UA = {"User-Agent": "Mozilla/5.0 (AgroClima; app pessoal; +https://github.com/josenildobarrosaluno-cmyk/agroclima)"}
-DATE = re.compile(r"(\d{2}/\d{2}/\d{4})")
+BASE = "https://portaldeinformacoes.conab.gov.br/downloads/arquivos/"
+FILES = {"municipio": "PrecosSemanalMunicipio.txt", "uf": "PrecosSemanalUF.txt"}
+UA = {"User-Agent": "AgroClima/1.0 (app pessoal; github.com/josenildobarrosaluno-cmyk/agroclima)"}
+PROD = re.compile(r"ARROZ|SOJA|MILHO|TRIGO", re.I)
+DIAS = 150
 
-def clean(t):
-    return re.sub(r"\s+", " ", (t or "")).strip()
-
-def parse(html):
-    soup = BeautifulSoup(html, "html.parser")
-    out = []
-    for tbl in soup.find_all("table"):
-        head = [clean(th.get_text(" ")) for th in tbl.find_all("th")]
-        rows = []
-        for tr in tbl.find_all("tr"):
-            tds = tr.find_all("td")
-            if tds:
-                rows.append([clean(td.get_text(" ")) for td in tds])
-        if not rows:
+def baixar(nome):
+    r = requests.get(BASE + nome, headers=UA, timeout=180, stream=True)
+    r.raise_for_status()
+    r.encoding = r.encoding or "latin-1"
+    linhas = r.iter_lines(decode_unicode=True)
+    cab = next(linhas)
+    sep = ";" if cab.count(";") >= cab.count(",") else ","
+    cols = [c.strip().strip('"').lower() for c in cab.split(sep)]
+    print(nome, "colunas:", cols)
+    out, n, amostra = [], 0, []
+    limite = datetime.date.today() - datetime.timedelta(days=DIAS)
+    for ln in linhas:
+        n += 1
+        if not ln or not PROD.search(ln):
             continue
-        h = tbl.find_previous(["h2", "h3"])
-        title = clean(h.get_text(" ")) if h else ""
-        box = tbl
-        for _ in range(6):
-            if box.parent is None:
+        vals = next(csv.reader([ln], delimiter=sep))
+        d = dict(zip(cols, [v.strip() for v in vals]))
+        uf = (d.get("uf") or d.get("sigla_uf") or "").upper()
+        if uf != "RS":
+            continue
+        dt = None
+        for k in ("dt_inicial_semana", "dt_final_semana", "data", "dt_referencia", "dt_comum"):
+            v = d.get(k)
+            if v:
+                for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%Y-%m-%d %H:%M:%S"):
+                    try:
+                        dt = datetime.datetime.strptime(v[:19], fmt).date(); break
+                    except ValueError:
+                        pass
+            if dt:
                 break
-            box = box.parent
-            if box.find(["h2", "h3"]):
-                break
-        txt = clean(box.get_text(" "))
-        fonte = ""
-        m = re.search(r"Fonte:\s*(.+?)(?:\s+(?:Data|Praça|Tipo|Contrato|Vencimento|Fechamento|Atualizado)\b|$)", txt)
-        if m:
-            fonte = m.group(1)[:80]
-        data = ""
-        m = re.search(r"(?:Atualizado em|Fechamento|Data)\s*:?\s*" + DATE.pattern, txt)
-        if m:
-            data = m.group(1)
-        elif DATE.search(" ".join(rows[0])):
-            data = DATE.search(" ".join(rows[0])).group(1)
-        out.append({"titulo": title, "fonte": fonte, "data": data, "cab": head, "linhas": rows[:40]})
-    return out
+        if dt and dt < limite:
+            continue
+        if len(amostra) < 5:
+            amostra.append(d)
+        out.append(d)
+    print(nome, "linhas lidas:", n, "RS recentes:", len(out))
+    for a in amostra:
+        print("  exemplo:", a)
+    return cols, out
 
 def main():
-    res = {"atualizado": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "produtos": {}, "erros": []}
-    for k, url in PAGES.items():
+    res = {"atualizado": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+           "fonte": "Conab, pesquisa semanal de preços agropecuários (dados abertos)", "conab": {}, "erros": []}
+    for k, nome in FILES.items():
         try:
-            r = requests.get(url, headers=UA, timeout=30)
-            r.raise_for_status()
-            res["produtos"][k] = parse(r.text)
+            cols, rows = baixar(nome)
+            res["conab"][k] = {"colunas": cols, "linhas": rows}
         except Exception as e:
             res["erros"].append(f"{k}: {e}")
-        time.sleep(2)
-    if not any(res["produtos"].values()):
+            print("erro", k, e)
+    if not any(v["linhas"] for v in res["conab"].values()):
         print("nada coletado", res["erros"]); sys.exit(1)
     with open("data/cotacoes.json", "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, separators=(",", ":"))
-    print({k: len(v) for k, v in res["produtos"].items()}, res["erros"])
 
 if __name__ == "__main__":
     main()
