@@ -54,10 +54,10 @@ def baixar(nome, chave):
     r = pegar(nome)
     r.encoding = "latin-1"
     it = r.iter_lines(decode_unicode=True)
-    cols = [c.strip().lower() for c in next(it).split(";")]
+    cols = [c.strip().strip('"').lower() for c in next(it).split(";")]
     series = {}
     for ln in it:
-        if not ln or ";RS;" not in ln:
+        if not ln or "RS" not in ln:
             continue
         d = dict(zip(cols, [v.strip() for v in next(csv.reader([ln], delimiter=";"))]))
         prod = d.get("produto", "").upper()
