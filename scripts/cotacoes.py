@@ -1,70 +1,99 @@
-"""Busca preços agrícolas do Rio Grande do Sul (arroz, soja, milho, trigo) nos dados
-abertos da Conab (pesquisa semanal de preços por município e por UF) e grava
-data/cotacoes.json. Só escreve o arquivo se conseguir dados novos."""
-import json, re, datetime, sys, io, csv
+"""Preços semanais de arroz, soja, milho e trigo no Rio Grande do Sul (estado e
+municípios), dos dados abertos da Conab. Grava data/cotacoes.json só quando há
+dados novos."""
+import json, re, datetime, sys, csv, os
 import requests
 
 BASE = "https://portaldeinformacoes.conab.gov.br/downloads/arquivos/"
-FILES = {"municipio": "PrecosSemanalMunicipio.txt", "uf": "PrecosSemanalUF.txt"}
+FILES = {"RS": "PrecosSemanalUF.txt", "mun": "PrecosSemanalMunicipio.txt"}
 UA = {"User-Agent": "AgroClima/1.0 (app pessoal; github.com/josenildobarrosaluno-cmyk/agroclima)"}
-PROD = re.compile(r"ARROZ|SOJA|MILHO|TRIGO", re.I)
-DIAS = 150
+PRODS = {"ARROZ", "SOJA", "MILHO", "TRIGO"}
+SEMANAS = 16
+OUT = "data/cotacoes.json"
 
-def baixar(nome):
-    r = requests.get(BASE + nome, headers=UA, timeout=180, stream=True)
+def num(v):
+    v = (v or "").strip()
+    if not v:
+        return None
+    if "," in v:
+        v = v.replace(".", "").replace(",", ".")
+    try:
+        return float(v)
+    except ValueError:
+        return None
+
+def fim_semana(txt):
+    m = re.findall(r"(\d{2})-(\d{2})-(\d{4})", txt or "")
+    if not m:
+        return None
+    d, mo, a = m[-1]
+    return f"{a}-{mo}-{d}"
+
+def nivel(t):
+    t = t.upper()
+    if "RECEBIDO" in t:
+        return "produtor"
+    if "ATACADO" in t:
+        return "atacado"
+    return None
+
+def baixar(nome, chave):
+    r = requests.get(BASE + nome, headers=UA, timeout=240, stream=True)
     r.raise_for_status()
-    r.encoding = r.encoding or "latin-1"
-    linhas = r.iter_lines(decode_unicode=True)
-    cab = next(linhas)
-    sep = ";" if cab.count(";") >= cab.count(",") else ","
-    cols = [c.strip().strip('"').lower() for c in cab.split(sep)]
-    print(nome, "colunas:", cols)
-    out, n, amostra = [], 0, []
-    limite = datetime.date.today() - datetime.timedelta(days=DIAS)
-    for ln in linhas:
-        n += 1
-        if not ln or not PROD.search(ln):
+    r.encoding = "latin-1"
+    it = r.iter_lines(decode_unicode=True)
+    cols = [c.strip().lower() for c in next(it).split(";")]
+    series = {}
+    for ln in it:
+        if not ln or ";RS;" not in ln:
             continue
-        vals = next(csv.reader([ln], delimiter=sep))
-        d = dict(zip(cols, [v.strip() for v in vals]))
-        uf = (d.get("uf") or d.get("sigla_uf") or "").upper()
-        if uf != "RS":
+        d = dict(zip(cols, [v.strip() for v in next(csv.reader([ln], delimiter=";"))]))
+        prod = d.get("produto", "").upper()
+        if prod not in PRODS or d.get("uf", "").upper() != "RS":
             continue
-        dt = None
-        for k in ("dt_inicial_semana", "dt_final_semana", "data", "dt_referencia", "dt_comum"):
-            v = d.get(k)
-            if v:
-                for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%Y-%m-%d %H:%M:%S"):
-                    try:
-                        dt = datetime.datetime.strptime(v[:19], fmt).date(); break
-                    except ValueError:
-                        pass
-            if dt:
-                break
-        if dt and dt < limite:
+        nv = nivel(d.get("dsc_nivel_comercializacao", ""))
+        val = num(d.get("valor_produto_kg"))
+        dt = fim_semana(d.get("data_inicial_final_semana"))
+        if not nv or val is None or not dt:
             continue
-        if len(amostra) < 5:
-            amostra.append(d)
-        out.append(d)
-    print(nome, "linhas lidas:", n, "RS recentes:", len(out))
-    for a in amostra:
-        print("  exemplo:", a)
-    return cols, out
+        classe = d.get("classificao_produto", "")
+        if "ORG" in classe.upper():
+            continue
+        local = "RS" if chave == "RS" else d.get("nom_municipio", "").replace("-RS", "").title()
+        k = (prod.lower(), nv, local, classe)
+        series.setdefault(k, {})[dt] = round(val, 4)
+    out = []
+    for (prod, nv, local, classe), pts in series.items():
+        datas = sorted(pts)[-SEMANAS:]
+        out.append({"prod": prod, "nivel": nv, "local": local, "classe": classe.title(), "pts": [[x, pts[x]] for x in datas]})
+    print(nome, len(out), "séries")
+    return out
 
 def main():
-    res = {"atualizado": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-           "fonte": "Conab, pesquisa semanal de preços agropecuários (dados abertos)", "conab": {}, "erros": []}
-    for k, nome in FILES.items():
+    series, erros = [], []
+    for chave, nome in FILES.items():
         try:
-            cols, rows = baixar(nome)
-            res["conab"][k] = {"colunas": cols, "linhas": rows}
+            series += baixar(nome, chave)
         except Exception as e:
-            res["erros"].append(f"{k}: {e}")
-            print("erro", k, e)
-    if not any(v["linhas"] for v in res["conab"].values()):
-        print("nada coletado", res["erros"]); sys.exit(1)
-    with open("data/cotacoes.json", "w", encoding="utf-8") as f:
+            erros.append(f"{nome}: {e}")
+            print("erro", nome, e)
+    if not series:
+        print("nada coletado", erros); sys.exit(1)
+    series.sort(key=lambda s: (s["prod"], s["nivel"], s["local"] != "RS", s["local"]))
+    antigo = None
+    if os.path.exists(OUT):
+        try:
+            antigo = json.load(open(OUT, encoding="utf-8"))
+        except Exception:
+            pass
+    if antigo and antigo.get("series") == series:
+        print("sem novidades"); return
+    res = {"atualizado": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+           "fonte": "Conab, pesquisa semanal de preços agropecuários (dados abertos)",
+           "unidade": "R$/kg", "series": series, "erros": erros}
+    with open(OUT, "w", encoding="utf-8") as f:
         json.dump(res, f, ensure_ascii=False, separators=(",", ":"))
+    print("gravado")
 
 if __name__ == "__main__":
     main()

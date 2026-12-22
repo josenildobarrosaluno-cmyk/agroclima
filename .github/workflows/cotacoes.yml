@@ -3,6 +3,7 @@ on:
   schedule:
     - cron: "7,37 11-22 * * 1-5"   # a cada 30 min, 8h às 19h (Brasília), dias úteis
     - cron: "17 2 * * *"           # uma vez por noite
+# A Conab publica semanalmente; o robô só grava quando aparece semana nova.
   workflow_dispatch:
   push:
     paths: ["scripts/cotacoes.py", ".github/workflows/cotacoes.yml"]
