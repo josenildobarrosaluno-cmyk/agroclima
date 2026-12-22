@@ -1,0 +1,27 @@
+name: Cotações
+on:
+  schedule:
+    - cron: "7,37 11-22 * * 1-5"   # a cada 30 min, 8h às 19h (Brasília), dias úteis
+    - cron: "17 2 * * *"           # uma vez por noite
+  workflow_dispatch:
+  push:
+    paths: ["scripts/cotacoes.py", ".github/workflows/cotacoes.yml"]
+permissions:
+  contents: write
+concurrency: cotacoes
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests beautifulsoup4
+      - run: python scripts/cotacoes.py
+      - name: Salvar
+        run: |
+          git config user.name "agroclima-bot"
+          git config user.email "agroclima-bot@users.noreply.github.com"
+          git add data/cotacoes.json
+          git diff --cached --quiet || (git commit -m "Cotações atualizadas" && git pull --rebase -q && git push)
