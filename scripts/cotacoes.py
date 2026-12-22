@@ -1,7 +1,7 @@
 """Preços semanais de arroz, soja, milho e trigo no Rio Grande do Sul (estado e
 municípios), dos dados abertos da Conab. Grava data/cotacoes.json só quando há
 dados novos."""
-import json, re, datetime, sys, csv, os
+import json, re, datetime, sys, csv, os, time
 import requests
 
 BASE = "https://portaldeinformacoes.conab.gov.br/downloads/arquivos/"
@@ -37,9 +37,21 @@ def nivel(t):
         return "atacado"
     return None
 
+def pegar(nome):
+    ult = None
+    for tent in range(4):
+        try:
+            r = requests.get(BASE + nome, headers=UA, timeout=(30, 300), stream=True)
+            r.raise_for_status()
+            return r
+        except Exception as e:
+            ult = e
+            print("tentativa", tent + 1, "falhou:", e)
+            time.sleep(20 * (tent + 1))
+    raise ult
+
 def baixar(nome, chave):
-    r = requests.get(BASE + nome, headers=UA, timeout=240, stream=True)
-    r.raise_for_status()
+    r = pegar(nome)
     r.encoding = "latin-1"
     it = r.iter_lines(decode_unicode=True)
     cols = [c.strip().lower() for c in next(it).split(";")]

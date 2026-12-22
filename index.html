@@ -261,6 +261,10 @@ body.mapmode header{display:none}
 .qr{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:15px}
 .qr .v{font-weight:700;text-align:right;white-space:nowrap}
 .qr .p{text-align:right;font-size:13px;font-weight:600;white-space:nowrap}
+.qr2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.qr2 svg{grid-column:1/-1;width:100%;height:36px}
+.qr2 .meta{display:block;margin:0}
+.qr2 .sv{text-align:right}.qr2 .sv b{font:700 24px "Barlow Condensed",sans-serif;display:block}
 .qr.fo{background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:8px;padding-inline:6px}
 .tag{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 .tag.old{background:color-mix(in srgb,var(--warn) 25%,transparent);color:var(--ink)}
@@ -275,7 +279,7 @@ body.mapmode header{display:none}
   <div class="qbig" id="cotTop"></div>
   <div class="pills" id="cotPills"></div>
   <div id="cotList"></div>
-  <p class="sm mut">Cotações do mercado físico e indicadores mudam em geral uma vez por dia; o app busca novidades a cada 30 minutos em dias úteis. O dólar é ao vivo. Linhas em amarelo são praças da Fronteira Oeste. Fontes: Cepea/Esalq, CME Group (Chicago), B3, Revista Planeta Arroz, cooperativas e corretoras, reunidas pelo Notícias Agrícolas; dólar pela AwesomeAPI.</p>
+  <p class="sm mut">Os preços de arroz, soja, milho e trigo vêm da pesquisa semanal de preços da Conab (dados abertos do governo federal): preço recebido pelo produtor e preço no atacado, para o estado e para municípios do RS. A Conab atualiza uma vez por semana; o app confere várias vezes por dia e mostra a semana mais recente. O dólar é ao vivo (AwesomeAPI). Para fechar negócio, confirme o preço com a sua cerealista ou cooperativa.</p>
  </div>
 </section>
 
@@ -659,49 +663,41 @@ $('#hcfgReset').addEventListener('click',()=>{S.hcfg={...HDEF};LS.set('hcfg',S.h
 
 /* ================= cotações ================= */
 const COT_URLS=['https://raw.githubusercontent.com/josenildobarrosaluno-cmyk/agroclima/main/data/cotacoes.json','data/cotacoes.json'];
-const FO=/alegrete|uruguaiana|itaqui|s[aã]o borja|dom pedrito|quara[ií]|barra do quara|ros[aá]rio do sul|manoel viana|ma[cç]ambar[aá]|santana do livramento|s[aã]o gabriel|santiago|unistalda|fronteira oeste/i;
+const FO=/alegrete|uruguaiana|itaqui|s[aã]o borja|dom pedrito|quara[ií]|ros[aá]rio do sul|manoel viana|ma[cç]ambar[aá]|santana do livramento|s[aã]o gabriel|santiago/i;
 const CROPS=[['arroz','Arroz'],['soja','Soja'],['milho','Milho'],['trigo','Trigo']];
 const COT={data:null,dol:null,crop:LS.get('cotCrop','arroz'),busy:false,last:0};
-const SKIP=/ - MS|IMEA|\bIEA\b|Paraná$|Média PR|Farelo|Óleo|Prêmio|Atacado|Longo Fino|Pregão/i;
-const RSROW=/\/RS|\bRS\b|Rio Grande/i;
-const pdate=d=>{const m=/(\d{2})\/(\d{2})\/(\d{4})/.exec(d||'');return m?new Date(+m[3],m[2]-1,+m[1]):null};
-const numBR=t=>{const m=/-?[\d.]+,\d+|-?\d+(?:\.\d+)?/.exec(String(t||'').replace(/\s/g,''));if(!m)return null;const v=m[0].includes(',')?+m[0].replace(/\./g,'').replace(',','.'):+m[0];return Number.isFinite(v)?v:null};
-function cotTables(crop){
- const T=(COT.data?.produtos?.[crop])||[];
- return T.filter(t=>t.titulo&&!SKIP.test(t.titulo)).map(t=>{
-  const fisico=/F[ií]sico|Agulhinha|Beneficiado/i.test(t.titulo);
-  let rows=t.linhas.filter(r=>r.length>=2&&r.some(c=>c));
-  if(fisico||/Pre[cç]o M[eé]dio/i.test(t.titulo))rows=rows.filter(r=>RSROW.test(r[0])||(crop==='soja'&&/Rio Grande/i.test(r[0])));
-  else if(/Chicago/i.test(t.titulo))rows=rows.slice(0,3);
-  else rows=rows.slice(0,1);
-  return {...t,rows,fisico};
- }).filter(t=>t.rows.length);
-}
-function varCls(v){const n=numBR(v);return n==null?'':n>0?'up':n<0?'dn':''}
+const SC={arroz:50,soja:60,milho:60,trigo:60};
+const unitOf=(prod,nv)=>prod==='arroz'&&nv==='atacado'?{f:1,u:'R$/kg (beneficiado)'}:{f:SC[prod],u:`R$/saca ${SC[prod]} kg`};
+const brl=(v,d=2)=>ok(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}):'-';
+const fdt=iso=>{const [y,m,d]=iso.split('-');return `${d}/${m}`};
+function serInfo(s){const u=unitOf(s.prod,s.nivel),p=s.pts,n=p.length,v=p[n-1][1]*u.f,pv=n>1?p[n-2][1]*u.f:null;return {v,ch:pv?((v-pv)/pv*100):null,dt:p[n-1][0],u:u.u,old:(Date.now()-new Date(p[n-1][0]+'T12:00:00'))/864e5>21}}
+function spark(s){const u=unitOf(s.prod,s.nivel).f,v=s.pts.map(x=>x[1]*u);if(v.length<2)return '';const mn=Math.min(...v),mx=Math.max(...v),W=120,H=36,r=mx-mn||1;
+ const pts=v.map((y,i)=>`${(i/(v.length-1)*W).toFixed(1)},${(H-3-(y-mn)/r*(H-6)).toFixed(1)}`).join(' ');
+ return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--ok)" stroke-width="2.2" stroke-linejoin="round"/></svg>`}
+const chTxt=c=>ok(c)?`<small class="${c>0.05?'up':c<-0.05?'dn':''}">${c>0?'+':''}${brl(c,1)}% na semana</small>`:'';
+const NVL={produtor:'Preço ao produtor',atacado:'Atacado'};
 function renderCot(){
- const d=COT.data;
+ const d=COT.data,S0=d?.series||[];
  const up=d&&d.atualizado?new Date(d.atualizado):null;
- $('#cotUpd').textContent=up?`Cotações buscadas às ${String(up.getHours()).padStart(2,'0')}:${String(up.getMinutes()).padStart(2,'0')} de ${up.getDate()}/${up.getMonth()+1}`:(COT.busy?'Carregando cotações...':'As cotações ainda não estão disponíveis. Tente mais tarde.');
- // destaques
+ $('#cotUpd').textContent=S0.length?`Pesquisa semanal da Conab · dados conferidos às ${String(up.getHours()).padStart(2,'0')}:${String(up.getMinutes()).padStart(2,'0')} de ${up.getDate()}/${up.getMonth()+1}`:(COT.busy?'Carregando cotações...':'As cotações ainda não estão disponíveis. Tente daqui a pouco.');
  const top=[];
- if(COT.dol){const v=COT.dol;top.push(['Dólar (ao vivo)',`R$ ${(+v.bid).toFixed(3).replace('.',',')}`,v.pctChange,'']);}
- const first=(crop,re)=>{const t=cotTables(crop).find(x=>re.test(x.titulo));return t&&t.rows[0]?{t,r:t.rows[0]}:null};
- const ar=first('arroz',/Indicador Arroz/i);if(ar)top.push(['Arroz RS (Cepea), sc 50 kg',`R$ ${ar.r[1]}`,ar.r[2],ar.r[0]]);
- const sj=first('soja',/Indicador da Soja ESALQ/i);if(sj)top.push(['Soja Paranaguá (Cepea), sc 60 kg',`R$ ${sj.r[1]}`,sj.r[2],sj.r[0]]);
- const mi=first('milho',/Indicador do Milho/i);if(mi)top.push(['Milho (Cepea), sc 60 kg',`R$ ${mi.r[1]}`,mi.r[2],mi.r[0]]);
- $('#cotTop').innerHTML=top.map(([a,b,v,dt])=>`<div class="q"><span>${esc(a)}</span><b>${esc(b)}</b> <small class="${varCls(v)}">${esc(v||'')}${v&&!/%/.test(v)?'%':''}</small>${dt?`<span>${esc(dt)}</span>`:''}</div>`).join('');
+ if(COT.dol){const v=COT.dol;top.push(`<div class="q"><span>Dólar (ao vivo)</span><b>R$ ${brl(+v.bid,3)}</b> <small class="${+v.pctChange>0?'up':+v.pctChange<0?'dn':''}">${v.pctChange>0?'+':''}${brl(+v.pctChange,2)}% hoje</small></div>`)}
+ CROPS.forEach(([k,n])=>{const s=S0.find(x=>x.prod===k&&x.nivel==='produtor'&&x.local==='RS');if(!s)return;const i=serInfo(s);
+  top.push(`<div class="q"><span>${n} RS, produtor</span><b>R$ ${brl(i.v)}</b> ${chTxt(i.ch)}<span>${i.u} · semana até ${fdt(i.dt)}</span></div>`)});
+ $('#cotTop').innerHTML=top.join('');
  $('#cotPills').innerHTML=CROPS.map(([k,n])=>`<button data-c="${k}" class="${k===COT.crop?'on':''}">${n}</button>`).join('');
- const tabs=cotTables(COT.crop),now=new Date();
- $('#cotList').innerHTML=tabs.length?tabs.map(t=>{
-  const dt=pdate(t.data),old=dt&&(now-dt)/864e5>10;
-  const unit=(t.cab.find(h=>/R\$|US\$|¢|cents/i.test(h))||'').replace(/^.*?(R\$|US\$)/,'$1');
-  return `<div class="card qt"><h3>${esc(t.titulo)}${old?'<span class="tag old">dado antigo</span>':''}</h3><div class="meta">${t.data?'Atualizado em '+esc(t.data):''}${t.fonte?' · Fonte: '+esc(t.fonte):''}${unit?' · '+esc(unit):''}</div>
-  ${t.rows.map(r=>{const fo=FO.test(r[0]);return `<div class="qr${fo?' fo':''}"><span>${esc(r[0])}${fo?'<span class="tag fo">Fronteira Oeste</span>':''}</span><span class="v">${esc(r[1]||'')}</span><span class="p ${varCls(r[2])}">${esc(r[2]||'')}</span></div>`}).join('')}</div>`}).join(''):`<div class="card mut">Sem cotações de ${CROPS.find(c=>c[0]===COT.crop)[1].toLowerCase()} no momento.</div>`;
+ const mine=S0.filter(x=>x.prod===COT.crop);
+ if(!mine.length){$('#cotList').innerHTML=`<div class="card mut">Sem preços de ${CROPS.find(c=>c[0]===COT.crop)[1].toLowerCase()} no momento.</div>`;return}
+ const st=mine.filter(x=>x.local==='RS');
+ let html=`<div class="card qt"><h3>Rio Grande do Sul (média do estado)</h3>${st.map(s=>{const i=serInfo(s);return `<div class="qr2"><div><b>${NVL[s.nivel]}</b><span class="meta">${esc(s.classe)} · ${i.u} · semana até ${fdt(i.dt)}${i.old?'<span class="tag old">dado antigo</span>':''}</span></div><div class="sv"><b>R$ ${brl(i.v)}</b>${chTxt(i.ch)}</div>${spark(s)}</div>`}).join('')}<div class="meta">Linha verde: últimas ${Math.max(...st.map(s=>s.pts.length))} semanas.</div></div>`;
+ const mun=mine.filter(x=>x.local!=='RS').sort((a,b)=>(FO.test(b.local)-FO.test(a.local))||a.local.localeCompare(b.local)||a.nivel.localeCompare(b.nivel));
+ if(mun.length)html+=`<div class="card qt"><h3>Por município</h3><div class="meta">Em amarelo, municípios da Fronteira Oeste.</div>${mun.map(s=>{const i=serInfo(s),fo=FO.test(s.local);return `<div class="qr${fo?' fo':''}"><span><b>${esc(s.local)}</b>${fo?'<span class="tag fo">Fronteira Oeste</span>':''}<span class="meta" style="display:block;margin:0">${NVL[s.nivel]} · ${i.u} · ${fdt(i.dt)}${i.old?'<span class="tag old">dado antigo</span>':''}</span></span><span class="v">R$ ${brl(i.v)}</span><span class="p ${ok(i.ch)&&i.ch>0.05?'up':ok(i.ch)&&i.ch<-0.05?'dn':''}">${ok(i.ch)?(i.ch>0?'+':'')+brl(i.ch,1)+'%':''}</span></div>`}).join('')}</div>`;
+ $('#cotList').innerHTML=html;
 }
 $('#cotPills').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;COT.crop=b.dataset.c;LS.set('cotCrop',COT.crop);renderCot()});
 async function loadCot(force){
  if(COT.busy||(!force&&Date.now()-COT.last<5*60*1000))return;COT.busy=true;renderCot();
- for(const u of COT_URLS){try{const j=await getJ(u+'?t='+Math.floor(Date.now()/300000),12000);if(j&&j.produtos&&Object.keys(j.produtos).length){COT.data=j;break}}catch(e){}}
+ for(const u of COT_URLS){try{const j=await getJ(u+'?t='+Math.floor(Date.now()/300000),15000);if(j&&j.series&&j.series.length){COT.data=j;break}}catch(e){}}
  try{const j=await getJ('https://economia.awesomeapi.com.br/json/last/USD-BRL',8000);COT.dol=j.USDBRL||null}catch(e){}
  COT.busy=false;COT.last=Date.now();renderCot();
 }
