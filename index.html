@@ -673,7 +673,7 @@ const fdt=iso=>{const [y,m,d]=iso.split('-');return `${d}/${m}`};
 function serInfo(s){const u=unitOf(s.prod,s.nivel),p=s.pts,n=p.length,v=p[n-1][1]*u.f,pv=n>1?p[n-2][1]*u.f:null;return {v,ch:pv?((v-pv)/pv*100):null,dt:p[n-1][0],u:u.u,old:(Date.now()-new Date(p[n-1][0]+'T12:00:00'))/864e5>21}}
 function spark(s){const u=unitOf(s.prod,s.nivel).f,v=s.pts.map(x=>x[1]*u);if(v.length<2)return '';const mn=Math.min(...v),mx=Math.max(...v),W=120,H=36,r=mx-mn||1;
  const pts=v.map((y,i)=>`${(i/(v.length-1)*W).toFixed(1)},${(H-3-(y-mn)/r*(H-6)).toFixed(1)}`).join(' ');
- return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--ok)" stroke-width="2.2" stroke-linejoin="round"/></svg>`}
+ return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--ok)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`}
 const chTxt=c=>ok(c)?`<small class="${c>0.05?'up':c<-0.05?'dn':''}">${c>0?'+':''}${brl(c,1)}% na semana</small>`:'';
 const NVL={produtor:'Preço ao produtor',atacado:'Atacado'};
 function renderCot(){
@@ -688,10 +688,15 @@ function renderCot(){
  $('#cotPills').innerHTML=CROPS.map(([k,n])=>`<button data-c="${k}" class="${k===COT.crop?'on':''}">${n}</button>`).join('');
  const mine=S0.filter(x=>x.prod===COT.crop);
  if(!mine.length){$('#cotList').innerHTML=`<div class="card mut">Sem preços de ${CROPS.find(c=>c[0]===COT.crop)[1].toLowerCase()} no momento.</div>`;return}
- const st=mine.filter(x=>x.local==='RS');
+ const st=mine.filter(x=>x.local==='RS'&&(Date.now()-new Date(x.pts[x.pts.length-1][0]+'T12:00:00'))/864e5<=60).sort((a,b)=>a.nivel==='produtor'?-1:1);
  let html=`<div class="card qt"><h3>Rio Grande do Sul (média do estado)</h3>${st.map(s=>{const i=serInfo(s);return `<div class="qr2"><div><b>${NVL[s.nivel]}</b><span class="meta">${esc(s.classe)} · ${i.u} · semana até ${fdt(i.dt)}${i.old?'<span class="tag old">dado antigo</span>':''}</span></div><div class="sv"><b>R$ ${brl(i.v)}</b>${chTxt(i.ch)}</div>${spark(s)}</div>`}).join('')}<div class="meta">Linha verde: últimas ${Math.max(...st.map(s=>s.pts.length))} semanas.</div></div>`;
- const mun=mine.filter(x=>x.local!=='RS').sort((a,b)=>(FO.test(b.local)-FO.test(a.local))||a.local.localeCompare(b.local)||a.nivel.localeCompare(b.nivel));
+ const age=x=>(Date.now()-new Date(x.pts[x.pts.length-1][0]+'T12:00:00'))/864e5;
+ const velhos=mine.filter(x=>x.local!=='RS'&&age(x)>60),foVelhos=[...new Set(velhos.filter(x=>FO.test(x.local)).map(x=>x.local))];
+ const mun=mine.filter(x=>x.local!=='RS'&&age(x)<=60).sort((a,b)=>(FO.test(b.local)-FO.test(a.local))||a.local.localeCompare(b.local)||a.nivel.localeCompare(b.nivel));
  if(mun.length)html+=`<div class="card qt"><h3>Por município</h3><div class="meta">Em amarelo, municípios da Fronteira Oeste.</div>${mun.map(s=>{const i=serInfo(s),fo=FO.test(s.local);return `<div class="qr${fo?' fo':''}"><span><b>${esc(s.local)}</b>${fo?'<span class="tag fo">Fronteira Oeste</span>':''}<span class="meta" style="display:block;margin:0">${NVL[s.nivel]} · ${i.u} · ${fdt(i.dt)}${i.old?'<span class="tag old">dado antigo</span>':''}</span></span><span class="v">R$ ${brl(i.v)}</span><span class="p ${ok(i.ch)&&i.ch>0.05?'up':ok(i.ch)&&i.ch<-0.05?'dn':''}">${ok(i.ch)?(i.ch>0?'+':'')+brl(i.ch,1)+'%':''}</span></div>`}).join('')}</div>`;
+ if(foVelhos.length){const ult=velhos.filter(x=>FO.test(x.local)).map(x=>x.pts[x.pts.length-1][0]).sort().pop();const [y,m]=ult.split('-');
+  html+=`<div class="card sm mut">Fronteira Oeste (${esc(foVelhos.join(', '))}): a Conab publicou o preço por município pela última vez em ${MES[+m-1]}/${y}. Por isso o app usa a média do estado, que é atualizada toda semana. Para o preço do dia na sua região, confirme com a cerealista ou cooperativa.</div>`}
+ else if(!mun.length)html+=`<div class="card sm mut">A Conab não tem preço recente por município para este produto. Valem as médias do estado acima.</div>`;
  $('#cotList').innerHTML=html;
 }
 $('#cotPills').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;COT.crop=b.dataset.c;LS.set('cotCrop',COT.crop);renderCot()});
