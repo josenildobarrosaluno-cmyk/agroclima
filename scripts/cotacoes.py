@@ -90,7 +90,10 @@ def main():
             erros.append(f"{nome}: {e}")
             print("erro", nome, e)
     if not series:
-        print("nada coletado", erros); sys.exit(1)
+        # Servidor da Conab fora do ar ou com certificado com defeito: mantém os dados
+        # anteriores e tenta de novo na próxima rodada, sem marcar a execução como falha.
+        print("::warning::Conab indisponível nesta rodada; dados anteriores mantidos.", erros[:1])
+        return
     series.sort(key=lambda s: (s["prod"], s["nivel"], s["local"] != "RS", s["local"]))
     antigo = None
     if os.path.exists(OUT):
